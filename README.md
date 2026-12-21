@@ -8,6 +8,9 @@ A beginner-friendly Python program that reads expenses from a CSV file and displ
 .
 ├── data/
 │   └── expenses.csv
+├── screenshots/
+│   ├── expense-all.png
+│   └── expense-summary.png
 ├── main.py
 └── README.md
 ```
@@ -31,6 +34,16 @@ python main.py
 3. **Biggest expense** — displays the single largest expense entry
 4. **Totals by month** — groups spending by `YYYY-MM` with the overall total (stretch goal)
 5. **Quit** — exits the program cleanly
+
+## Sample Output
+
+### Show all (option 1)
+
+![Expense Tracker - Show all output](screenshots/expense-all.png)
+
+### Summaries (options 2, 3, 4, and 5)
+
+![Expense Tracker - Summary outputs](screenshots/expense-summary.png)
 
 ## Sample CSV Format
 
