@@ -12,18 +12,37 @@ CSV_FIELDNAMES = ["date", "category", "description", "amount"]
 def load_expenses(path):
     """Read expenses from a CSV file, fixing whitespace and skipping bad rows.
 
-    Returns a tuple of (expenses, skipped_count).
+    Raises FileNotFoundError if the file does not exist, or ValueError if
+    required CSV columns are missing. Returns (expenses, skipped_count).
     """
+    file_path = Path(path)
+    if not file_path.exists():
+        raise FileNotFoundError(f"CSV file not found: {path}")
+
     expenses = []
     skipped = 0
 
-    with open(path, mode="r", newline="", encoding="utf-8") as file:
+    with open(file_path, mode="r", newline="", encoding="utf-8") as file:
         reader = csv.DictReader(file)
+        if not reader.fieldnames:
+            raise ValueError(f"CSV file is empty or missing headers: {path}")
+
+        normalized_fields = {name.strip().lower() for name in reader.fieldnames if name}
+        missing = [col for col in CSV_FIELDNAMES if col not in normalized_fields]
+        if missing:
+            raise ValueError(
+                f"CSV file is missing required column(s): {', '.join(missing)}"
+            )
+
         for row in reader:
-            date = (row.get("date") or "").strip()
-            category = (row.get("category") or "").strip()
-            description = (row.get("description") or "").strip()
-            raw_amount = (row.get("amount") or "").strip()
+            cleaned = {
+                (key.strip().lower() if key else ""): (value or "").strip()
+                for key, value in row.items()
+            }
+            date = cleaned.get("date", "")
+            category = cleaned.get("category", "")
+            description = cleaned.get("description", "")
+            raw_amount = cleaned.get("amount", "")
 
             if not date or not category or not description or not raw_amount:
                 skipped += 1
@@ -44,24 +63,13 @@ def load_expenses(path):
     return expenses, skipped
 
 
-def append_expense(path, expense):
-    """Append a single Expense row to the CSV file, creating headers if needed."""
-    file_path = Path(path)
-    needs_header = not file_path.exists() or file_path.stat().st_size == 0
-    needs_newline = False
-
-    if not needs_header:
-        with open(file_path, mode="rb") as check_file:
-            check_file.seek(-1, 2)
-            needs_newline = check_file.read(1) not in (b"\n", b"\r")
-
-    with open(file_path, mode="a", newline="", encoding="utf-8") as file:
-        if needs_newline:
-            file.write("\n")
+def export_csv(path, expenses):
+    """Write a list of Expense objects out to a CSV file."""
+    with open(path, mode="w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=CSV_FIELDNAMES)
-        if needs_header:
-            writer.writeheader()
-        writer.writerow(expense.to_dict())
+        writer.writeheader()
+        for expense in expenses:
+            writer.writerow(expense.to_dict())
 
 
 def export_report(path, category_totals):

@@ -4,9 +4,10 @@
 class Expense:
     """Represents a single expense record."""
 
-    def __init__(self, date, category, description, amount):
+    def __init__(self, date, category, description, amount, expense_id=None):
+        self.id = expense_id
         self.date = date.strip()
-        self.category = category.strip()
+        self.category = category.strip().title()
         self.description = description.strip()
         self.amount = float(amount)
 
@@ -30,48 +31,49 @@ class Expense:
 
 
 class ExpenseTracker:
-    """Holds Expense objects and provides summary and search operations."""
+    """Reads and writes Expense records using a SQLite database."""
 
-    def __init__(self, expenses=None):
-        self.expenses = list(expenses) if expenses is not None else []
+    def __init__(self, db_path=None):
+        import db
+
+        self._db = db
+        self.db_path = db.DEFAULT_DB_PATH if db_path is None else db_path
+        self._db.init_db(self.db_path)
 
     def add_expense(self, expense):
-        """Add an Expense object to the tracker."""
-        self.expenses.append(expense)
+        """Persist an Expense object to SQLite and return its assigned ID."""
+        expense_id = self._db.add_expense(expense, self.db_path)
+        expense.id = expense_id
+        return expense_id
 
-    def total_spent(self):
-        """Return the sum of all expense amounts."""
-        return sum(expense.amount for expense in self.expenses)
+    def get_all(self, month=None):
+        """Return all stored Expense objects, optionally filtered by YYYY-MM."""
+        return self._db.get_all(self.db_path, month=month)
 
-    def _group_totals(self, key_fn):
-        """Sum expense amounts grouped by the key returned from key_fn."""
-        totals = {}
-        for expense in self.expenses:
-            key = key_fn(expense)
-            totals[key] = totals.get(key, 0.0) + expense.amount
-        return totals
+    def total_spent(self, month=None):
+        """Return the sum of all expense amounts, optionally for one month."""
+        return sum(expense.amount for expense in self.get_all(month=month))
 
-    def totals_by_category(self):
-        """Return a dictionary mapping each category to its total amount."""
-        return self._group_totals(lambda expense: expense.category)
+    def totals_by_category(self, month=None):
+        """Return {category: total} from SQL GROUP BY category."""
+        return self._db.totals_by_category(self.db_path, month=month)
 
     def totals_by_month(self):
-        """Return a dictionary mapping each YYYY-MM month to its total amount."""
-        return self._group_totals(lambda expense: expense.date[:7])
+        """Return {YYYY-MM: total} from SQL GROUP BY month."""
+        return self._db.totals_by_month(self.db_path)
 
-    def biggest_expense(self):
-        """Return the single Expense with the largest amount, or None."""
-        if not self.expenses:
-            return None
-        return max(self.expenses, key=lambda expense: expense.amount)
+    def biggest_expense(self, month=None):
+        """Return the single largest Expense, optionally filtered by YYYY-MM."""
+        return self._db.biggest_expense(self.db_path, month=month)
 
     def search(self, keyword):
         """Return expenses whose description contains keyword (case-insensitive)."""
-        query = keyword.strip().lower()
-        if not query:
-            return []
-        return [
-            expense
-            for expense in self.expenses
-            if query in expense.description.lower()
-        ]
+        return self._db.search_expenses(keyword, self.db_path)
+
+    def delete_expense(self, expense_id):
+        """Delete an expense by ID and return True if it existed."""
+        return self._db.delete_expense(expense_id, self.db_path)
+
+    def import_csv(self, csv_path):
+        """Import expenses from a CSV file into SQLite."""
+        return self._db.import_csv(csv_path, self.db_path)

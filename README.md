@@ -1,6 +1,6 @@
-# Expense Tracker (CLI)
+# Expense Tracker (CLI + SQLite)
 
-A Python CLI expense tracker refactored into clean modules (`tracker.py`, `storage.py`, and `main.py`) with OOP classes, CSV validation, search, and JSON report export.
+A Python CLI expense tracker backed by **SQLite (`sqlite3`)** with **command-line subcommands (`argparse`)**, parameterized SQL queries, CSV import/export, JSON reporting, and graceful error handling.
 
 ## Project Structure
 
@@ -11,6 +11,8 @@ A Python CLI expense tracker refactored into clean modules (`tracker.py`, `stora
 ├── screenshots/
 │   ├── expense-all.png
 │   └── expense-summary.png
+├── db.py
+├── expenses.db
 ├── main.py
 ├── report.json
 ├── storage.py
@@ -18,40 +20,61 @@ A Python CLI expense tracker refactored into clean modules (`tracker.py`, `stora
 └── README.md
 ```
 
-- **`tracker.py`** — defines `Expense` (with `__str__` formatting) and `ExpenseTracker` (totals, grouping, biggest expense, and case-insensitive search)
-- **`storage.py`** — handles CSV loading (cleaning whitespace, skipping invalid rows, returning a skipped count), CSV appending, and JSON report export
-- **`main.py`** — runs the interactive terminal menu and input validation
+- **`db.py`** — connects to `expenses.db`, creates the `expenses` table, runs parameterized SQL queries (`?` placeholders, `GROUP BY category`, `WHERE date LIKE ?`), handles idempotent CSV import, and supports deletion
+- **`tracker.py`** — defines `Expense` (with category `.strip().title()` normalization and `__str__`) and `ExpenseTracker` backed by SQLite
+- **`storage.py`** — validates and cleans CSV rows (reused by `db.import_csv()`), exports CSV, and writes `report.json`
+- **`main.py`** — provides `argparse` subcommands, friendly one-line error messages, and the interactive menu
 
 ## Requirements
 
-- Python 3.8+ (uses only the standard library: `csv`, `datetime`, `json`, and `pathlib`)
+- Python 3.8+ (standard library only: `argparse`, `csv`, `datetime`, `json`, `pathlib`, `sqlite3`)
 
-## How to Run
+## Quick Start
 
-From the project folder, run:
+1. Import the sample CSV into SQLite (safe to re-run — duplicates and invalid rows are skipped):
 
 ```bash
-python main.py
+python main.py import data/expenses.csv
 ```
 
-## Menu Options
+2. View the spending summary:
 
-1. **Show all** — lists every valid expense in aligned columns with the grand total
-2. **Totals by category** — groups spending by category (highest to lowest) with the overall total
-3. **Biggest expense** — displays the single largest expense entry
-4. **Totals by month** — groups spending by `YYYY-MM` with the overall total
-5. **Add expense** — prompts for date, category, description, and amount (with validation) and appends the new row to `data/expenses.csv`
-6. **Search** — finds expenses whose description matches a keyword (case-insensitive)
-7. **Export report** — writes category totals to `report.json` using the `json` module
-8. **Quit** — exits the program cleanly
+```bash
+python main.py summary
+```
+
+3. See all available commands:
+
+```bash
+python main.py --help
+```
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `python main.py import data/expenses.csv` | Import expenses from a CSV file into `expenses.db` (skips duplicates and invalid rows) |
+| `python main.py summary` | Print category totals (`GROUP BY category`), overall total, and biggest expense |
+| `python main.py summary --month 2026-12` | Filter summary to a single month (`WHERE date LIKE ?`) |
+| `python main.py list [--month YYYY-MM]` | List stored expenses with their database ID |
+| `python main.py add [--date ...] [--category ...] [--description ...] [--amount ...]` | Add a new expense via flags or interactive prompts |
+| `python main.py search <keyword>` | Case-insensitive search across descriptions |
+| `python main.py delete <id>` | Delete an expense by its ID |
+| `python main.py export --format csv [--output PATH]` | Export database records back to CSV |
+| `python main.py export --format json [--output PATH]` | Export category totals to JSON |
+| `python main.py menu` (or `python main.py`) | Open the interactive terminal menu |
+
+## Error Handling
+
+Missing files, empty/wrong CSV columns, invalid dates/months, bad amounts, and missing IDs print a clear one-line error message (`Error: ...`) and exit cleanly instead of showing a traceback.
 
 ## Sample Output (Week 1 baseline)
 
-### Show all (option 1)
+### Show all
 
 ![Expense Tracker - Show all output](screenshots/expense-all.png)
 
-### Summaries (options 2, 3, 4, and 5)
+### Summaries
 
 ![Expense Tracker - Summary outputs](screenshots/expense-summary.png)
 
@@ -67,4 +90,4 @@ date,category,description,amount
 2026-12-21,  Food  ,Bakery croissant,8.50
 ```
 
-Rows with extra whitespace (like `  Food  `) are cleaned automatically, while rows with empty, non-numeric, or non-positive amounts are skipped and counted on startup.
+Rows with extra whitespace (like `  Food  `) are cleaned automatically (`.strip().title()`), while rows with empty, non-numeric, or non-positive amounts are skipped and counted.
